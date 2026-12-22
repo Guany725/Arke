@@ -206,6 +206,7 @@ pub(crate) struct SettingsPanel {
     switch_input: Entity<TextInput>,
     /// Keyboard shortcuts: search and the key being recorded.
     shortcuts: shortcuts::Page,
+    pad_wait: Option<&'static str>,
     backup: Option<backup::BackupNote>,
     /// Open dropdown.
     dropdown: Option<rows::Dropdown>,
@@ -929,6 +930,7 @@ impl SettingsPanel {
             preview_input,
             switch_input,
             shortcuts,
+            pad_wait: None,
             backup: None,
             dropdown: None,
             list_scroll: UniformListScrollHandle::new(),

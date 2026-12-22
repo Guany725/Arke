@@ -39,6 +39,7 @@ mod look;
 mod menu_editor;
 pub(crate) mod menuprefs;
 mod nav;
+mod pad;
 mod pages;
 mod palette_overlay;
 mod panes;
@@ -543,6 +544,7 @@ impl Workspace {
     ) -> Self {
         // Mode priority: ARKE_THEME (for screenshots and tests), then settings, then system.
         apply_theme(window, cx);
+        pad::start(window, cx);
         let appearance =
             cx.observe_window_appearance(window, move |this: &mut Self, window, cx| {
                 this.sync_look(window, cx);

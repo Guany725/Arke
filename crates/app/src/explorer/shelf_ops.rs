@@ -12,6 +12,18 @@ use crate::shelf::ShelfStore;
 
 impl Explorer {
     /// Selected items (or search results) with whether each is a folder.
+    pub(crate) fn pad_selection(&mut self, pin: bool, cx: &mut Context<Self>) {
+        let targets = self.shelf_targets();
+        if pin {
+            self.toggle_favorite(&targets, cx);
+        } else {
+            ShelfStore::global(cx).update(cx, |s, cx| {
+                for (p, _) in targets {
+                    s.remove(&p, cx);
+                }
+            });
+        }
+    }
     fn shelf_targets(&self) -> Vec<(PathBuf, bool)> {
         if self.search.mode {
             return self.selected_hit_items();

@@ -47,9 +47,17 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_white_paper(look.tint == crate::settings::Tint::White);
     crate::prefs::apply(&look, cx);
     theme::set_font(&look.font);
-    theme::set_scale(look.ui_scale);
+    theme::set_scale(if look.handheld {
+        look.ui_scale.max(125)
+    } else {
+        look.ui_scale
+    });
     theme::set_sidebar_base(look.sidebar_width);
-    theme::set_density(look.density);
+    theme::set_density(if look.handheld {
+        crate::settings::Density::Comfortable
+    } else {
+        look.density
+    });
     theme::set_backdrop(look.background_image.clone().map(|path| {
         (
             path,

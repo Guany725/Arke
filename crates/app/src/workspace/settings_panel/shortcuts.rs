@@ -81,11 +81,18 @@ impl Page {
 
 /// The page: the search box with "Reset all", then a row per command.
 pub(super) fn draw(p: &super::Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let parts = section(&p.s.shortcuts, &p.panel.shortcuts, p.window, cx);
+    let parts = section(
+        p.panel.pad_wait,
+        &p.s.shortcuts,
+        &p.panel.shortcuts,
+        p.window,
+        cx,
+    );
     div()
         .flex()
         .flex_col()
         .gap(theme::s_8())
+        .child(pad_header(p.s.handheld, p.panel.pad_wait, cx))
         .children(parts)
         .into_any_element()
 }
@@ -203,6 +210,7 @@ fn row_stops(
 
 /// The category: search box with "Reset all", then one row per command.
 pub(super) fn section(
+    waiting: Option<&'static str>,
     overrides: &Overrides,
     page: &Page,
     window: &Window,
@@ -265,7 +273,15 @@ pub(super) fn section(
                 row,
                 tab_stop: Some(command.id) == current,
             };
-            command_row(row, *ix, command, (overrides, recording), focus, cx)
+            command_row(
+                waiting,
+                row,
+                *ix,
+                command,
+                (overrides, recording),
+                focus,
+                cx,
+            )
         })
         .collect();
     let list = div()
@@ -299,6 +315,7 @@ pub(super) fn section(
     reason = "one settings row: name, note, key, and the buttons that go with it"
 )]
 fn command_row(
+    waiting: Option<&'static str>,
     row: usize,
     ix: usize,
     command: &'static Command,
@@ -307,6 +324,7 @@ fn command_row(
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let id = command.id;
+    let pad_button = pad_key(id, ix, waiting, cx);
     // The list is one Tab stop: only the row the keyboard last stood on and its buttons are in
     // the Tab order (#881).
     let in_tab_order = focus.tab_stop;
@@ -580,5 +598,222 @@ fn command_row(
         .children(reset)
         .children(clear)
         .child(key_button)
+        .child(pad_button)
+        .into_any_element()
+}
+use super::super::pad::{KEYS, Pad, mapping};
+fn zh() -> bool {
+    rust_i18n::locale().starts_with("zh")
+}
+fn pad_header(
+    on: bool,
+    waiting: Option<&'static str>,
+    cx: &mut Context<SettingsPanel>,
+) -> AnyElement {
+    let cn = zh();
+    let title = match (cn, on) {
+        (true, true) => "掌机模式 · 已开启  ≥125%",
+        (true, false) => "开启掌机模式",
+        (false, true) => "Handheld · On  ≥125%",
+        _ => "Enable handheld",
+    };
+    let extra = [
+        ("@open", "打开", "Open"),
+        ("@menu", "菜单", "Menu"),
+        ("@pin", "固定 / 取消固定", "Pin / unpin"),
+        ("@remove", "移出暂存架", "Remove from shelf"),
+        ("@back", "返回", "Back"),
+        ("@pgup", "上翻页", "Page up"),
+        ("@pgdn", "下翻页", "Page down"),
+    ];
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .p(theme::s_12())
+        .rounded_lg()
+        .bg(theme::wash())
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(theme::s_8())
+                .child(
+                    div()
+                        .id("pad-mode")
+                        .rounded_md()
+                        .p(theme::s_8())
+                        .cursor_pointer()
+                        .bg(theme::signal_wash())
+                        .text_color(theme::signal())
+                        .child(title)
+                        .on_click(|_, _, cx| {
+                            SettingsStore::global(cx).update(cx, |store, cx| {
+                                store.update(|s| s.handheld = !s.handheld, cx)
+                            })
+                        }),
+                )
+                .child(
+                    div()
+                        .id("pad-reset")
+                        .p(theme::s_8())
+                        .cursor_pointer()
+                        .child(if cn {
+                            "重置手柄"
+                        } else {
+                            "Reset controller"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.pad_wait = None;
+                            SettingsStore::global(cx)
+                                .update(cx, |store, cx| store.update(|s| s.pad_keys.clear(), cx));
+                            cx.notify();
+                        })),
+                ),
+        )
+        .child(
+            div()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_muted())
+                .child(if waiting.is_some() {
+                    if cn {
+                        "松开后按手柄键 · 再点取消"
+                    } else {
+                        "Release, then press a button · Tap again to cancel"
+                    }
+                } else if cn {
+                    "点右侧按键录入，按键会从旧动作移到新动作。× 清除。"
+                } else {
+                    "Tap a button to reassign it. × clears the binding."
+                }),
+        )
+        .child(div().flex().flex_wrap().gap(theme::s_8()).children(
+            extra.into_iter().enumerate().map(|(i, (id, a, b))| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::s_8())
+                    .child(if cn { a } else { b })
+                    .child(pad_key(id, 10000 + i, waiting, cx))
+            }),
+        ))
+        .into_any_element()
+}
+fn pad_key(
+    id: &'static str,
+    ix: usize,
+    waiting: Option<&'static str>,
+    cx: &mut Context<SettingsPanel>,
+) -> AnyElement {
+    let store = SettingsStore::global(cx);
+    let s = &store.read(cx).settings;
+    let keys = KEYS
+        .iter()
+        .filter(|(k, _)| mapping(s, k) == id)
+        .map(|x| x.0)
+        .collect::<Vec<_>>();
+    let active = waiting == Some(id);
+    let label = if active {
+        if zh() { "请按键" } else { "Press…" }.to_owned()
+    } else if keys.is_empty() {
+        if zh() { "+ 手柄" } else { "+ Pad" }.to_owned()
+    } else {
+        keys.join(" · ")
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::s_2())
+        .child(
+            div()
+                .id(("pad-key", ix))
+                .cursor_pointer()
+                .rounded_md()
+                .px(theme::s_8())
+                .py(theme::s_8())
+                .bg(if active || !keys.is_empty() {
+                    theme::signal_wash()
+                } else {
+                    theme::wash()
+                })
+                .hover(|d| d.bg(theme::wash_strong()))
+                .child(label)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    if this.pad_wait == Some(id) {
+                        this.pad_wait = None;
+                        cx.notify();
+                        return;
+                    }
+                    this.stop_recording(cx);
+                    this.pad_wait = Some(id);
+                    cx.notify();
+                    cx.spawn_in(window, async move |panel, cx| {
+                        let mut pad = Pad::default();
+                        for tick in 0..400 {
+                            cx.background_executor()
+                                .timer(std::time::Duration::from_millis(25))
+                                .await;
+                            if panel
+                                .update_in(cx, |this, w, cx| {
+                                    if this.pad_wait != Some(id) {
+                                        return true;
+                                    }
+                                    if !w.is_window_active() || tick == 399 {
+                                        this.pad_wait = None;
+                                        cx.notify();
+                                        return true;
+                                    }
+                                    if let Some(key) =
+                                        pad.poll().filter(|key| KEYS.iter().any(|x| x.0 == *key))
+                                    {
+                                        SettingsStore::global(cx).update(cx, |store, cx| {
+                                            store.update(
+                                                |s| {
+                                                    s.pad_keys
+                                                        .insert(key.to_owned(), id.to_owned());
+                                                },
+                                                cx,
+                                            )
+                                        });
+                                        this.pad_wait = None;
+                                        cx.notify();
+                                        return true;
+                                    }
+                                    false
+                                })
+                                .unwrap_or(true)
+                            {
+                                break;
+                            }
+                        }
+                    })
+                    .detach();
+                })),
+        )
+        .when(!keys.is_empty(), |d| {
+            d.child(
+                div()
+                    .id(("pad-clear", ix))
+                    .cursor_pointer()
+                    .p(theme::s_8())
+                    .child("×")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.pad_wait = None;
+                        SettingsStore::global(cx).update(cx, |store, cx| {
+                            store.update(
+                                |s| {
+                                    for k in &keys {
+                                        s.pad_keys.insert((*k).to_owned(), String::new());
+                                    }
+                                },
+                                cx,
+                            )
+                        });
+                        cx.notify();
+                    })),
+            )
+        })
         .into_any_element()
 }
