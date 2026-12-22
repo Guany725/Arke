@@ -198,7 +198,7 @@ pub(super) fn font(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
 
 /// The interface's size; the list's density is a line under it (#230).
 pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    card(
+    let scale = card(
         Icon::Density,
         t!("settings.ui_scale"),
         None,
@@ -209,7 +209,22 @@ pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
             |st, v: u32| st.ui_scale = v,
             p.ui,
         ),
-    )
+    );
+    let name = if rust_i18n::locale().starts_with("zh") {
+        "掌机模式 · 至少 125% 缩放，宽松行距"
+    } else {
+        "Handheld · 125% minimum, comfortable rows"
+    };
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::s_8())
+        .child(scale)
+        .child(sub_row(
+            Cow::Borrowed(name),
+            super::rows::switch("handheld", p.s.handheld, |s| s.handheld = !s.handheld),
+        ))
+        .into_any_element()
 }
 
 /// How tightly the list's rows are packed.

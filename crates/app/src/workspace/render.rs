@@ -272,7 +272,7 @@ impl Render for Workspace {
                     window.refresh();
                 }
             })
-            .child(body)
+            .child(body).children(super::pad::hints(self,window,cx))
             .child(Self::watch_pointer_exit(cx))
             .children(self.render_split_drop_zone(cx))
             // Horizontal tabs: the pin zone floats under the start of the strip, where the pinned

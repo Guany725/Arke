@@ -109,7 +109,7 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                 .update_in(cx, |ws, w, cx| {
                     let store = SettingsStore::global(cx);
                     let s = &store.read(cx).settings;
-                    if !w.is_window_active() || !s.handheld {
+                    if !w.is_window_active() || !s.handheld || ws.settings_open() {
                         pad = Pad::default();
                         wait = 300;
                         return;
@@ -185,4 +185,76 @@ fn handheld_edges() {
     assert_eq!(p.decode(4096, t + Duration::from_secs(2)), None);
     assert_eq!(p.decode(1, t), Some("up"));
     assert_eq!(p.decode(1, t + Duration::from_millis(400)), Some("up"));
+}
+
+pub(super) fn hints(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::AnyElement> {
+    use crate::theme;
+    use gpui::{div, prelude::*};
+    let store = SettingsStore::try_global(cx)?;
+    let s = &store.read(cx).settings;
+    if !s.handheld || ws.page_shown() || !ws.active_view().read(cx).focus_handle(cx).is_focused(w) {
+        return None;
+    }
+    let cn = rust_i18n::locale().starts_with("zh");
+    let chips = KEYS[..4]
+        .iter()
+        .filter_map(|(key, _)| {
+            let id = mapping(s, key);
+            let label = match id.as_str() {
+                "@open" => ("打开", "Open"),
+                "@menu" => ("菜单", "Menu"),
+                "@pin" => ("固定", "Pin"),
+                "@remove" => ("移出暂存架", "Remove from shelf"),
+                "@back" => ("返回", "Back"),
+                "@pgup" => ("上翻页", "Page up"),
+                "@pgdn" => ("下翻页", "Page down"),
+                _ => ("", ""),
+            };
+            let text = if let Some(c) = commands::find(&id) {
+                c.label()
+            } else if label.0.is_empty() {
+                return None;
+            } else if cn {
+                label.0.to_owned()
+            } else {
+                label.1.to_owned()
+            };
+            Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .min_w_0()
+                    .gap(theme::s_8())
+                    .child(
+                        div()
+                            .flex_none()
+                            .rounded_full()
+                            .bg(theme::signal_wash())
+                            .text_color(theme::signal())
+                            .px(theme::s_8())
+                            .child(*key),
+                    )
+                    .child(div().truncate().child(text)),
+            )
+        })
+        .collect::<Vec<_>>();
+    if chips.is_empty() {
+        return None;
+    }
+    Some(
+        div()
+            .flex()
+            .flex_none()
+            .justify_center()
+            .items_center()
+            .gap(theme::s_16())
+            .bg(theme::wash())
+            .border_t_1()
+            .border_color(theme::line())
+            .py(theme::s_8())
+            .px(theme::s_12())
+            .text_size(theme::fs_12())
+            .children(chips)
+            .into_any_element(),
+    )
 }
