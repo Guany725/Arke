@@ -618,6 +618,7 @@ fn pad_header(
         _ => "Enable handheld",
     };
     let extra = [
+        ("@sidebar", "切换侧栏", "Focus sidebar"),
         ("@open", "打开", "Open"),
         ("@menu", "菜单", "Menu"),
         ("@pin", "固定 / 取消固定", "Pin / unpin"),

@@ -517,6 +517,16 @@ impl Workspace {
         self.focus_region(next, window, cx);
     }
 
+    pub(super) fn pad_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::theme::sidebar_gone() {
+            return;
+        }
+        if !Self::sidebar_takes_keys(cx) {
+            self.collapse_sidebar(false, false, window, cx);
+        }
+        self.focus_region(Region::Sidebar, window, cx);
+    }
+
     fn focus_region(&mut self, region: Region, window: &mut Window, cx: &mut Context<Self>) {
         let view = self.active_view().clone();
         match region {

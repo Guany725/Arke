@@ -15,7 +15,7 @@ pub(super) const KEYS: [(&str, &str); 12] = [
     ("RT", "@pgdn"),
     ("View", "@back"),
     ("Menu", "open_settings"),
-    ("LS", ""),
+    ("LS", "@sidebar"),
     ("RS", ""),
 ];
 pub(super) fn mapping(s: &crate::settings::Settings, k: &str) -> String {
@@ -116,7 +116,9 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                     }
                     let view = ws.active_view().clone();
                     let list = view.read(cx).focus_handle(cx).is_focused(w);
-                    if prior.replace(list) != Some(list) {
+                    let side = ws.sidebar.read(cx).focus.is_focused(w);
+                    let region = (list, side);
+                    if prior.replace(region) != Some(region) {
                         pad = Pad::default();
                     }
                     let key = pad.poll();
@@ -124,6 +126,12 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                     let Some(k) = key else { return };
                     let id = if ["up", "down", "left", "right"].contains(&k) {
                         k.to_owned()
+                    } else if side {
+                        sidebar_key(k, &mapping(s, k)).to_owned()
+                    } else if ws.home_focus(cx).is_some_and(|f| f.is_focused(w))
+                        && mapping(s, k) == "@sidebar"
+                    {
+                        "@sidebar".to_owned()
                     } else if list {
                         mapping(s, k)
                     } else {
@@ -134,7 +142,15 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                         }
                         .to_owned()
                     };
+                    if id == "@sidebar" {
+                        ws.pad_sidebar(w, cx);
+                        return;
+                    }
+                    let sidebar = ws.sidebar.clone();
                     w.defer(cx, move |w, cx| {
+                        if sidebar.read(cx).focus.is_focused(w) != side {
+                            return;
+                        }
                         if !w.is_window_active()
                             || view.read(cx).focus_handle(cx).is_focused(w) != list
                         {
@@ -175,6 +191,23 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
     })
     .detach();
 }
+fn sidebar_key(key: &str, assigned: &str) -> &'static str {
+    match key {
+        "A" => "@open",
+        "B" => "@cancel",
+        _ if assigned == "@sidebar" => "@cancel",
+        "X" => "@menu",
+        _ => "",
+    }
+}
+#[test]
+fn handheld_sidebar() {
+    assert_eq!(sidebar_key("LS", "@sidebar"), "@cancel");
+    assert_eq!(sidebar_key("A", "delete"), "@open");
+    assert_eq!(sidebar_key("B", "paste"), "@cancel");
+    assert_eq!(sidebar_key("Y", "delete"), "");
+    assert_eq!(sidebar_key("X", "cut"), "@menu");
+}
 #[test]
 fn handheld_edges() {
     let mut p = Pad::default();
@@ -192,15 +225,31 @@ pub(super) fn hints(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::
     use gpui::{div, prelude::*};
     let store = SettingsStore::try_global(cx)?;
     let s = &store.read(cx).settings;
-    if !s.handheld || ws.page_shown() || !ws.active_view().read(cx).focus_handle(cx).is_focused(w) {
+    let side = ws.sidebar.read(cx).focus.is_focused(w);
+    if !s.handheld
+        || (!side && (ws.page_shown() || !ws.active_view().read(cx).focus_handle(cx).is_focused(w)))
+    {
         return None;
     }
     let cn = rust_i18n::locale().starts_with("zh");
-    let chips = KEYS[..4]
+    let chips = KEYS
         .iter()
         .filter_map(|(key, _)| {
-            let id = mapping(s, key);
+            let assigned = mapping(s, key);
+            if !side && !["A", "B", "X", "Y"].contains(key) && assigned != "@sidebar" {
+                return None;
+            }
+            let id = if side {
+                sidebar_key(key, &assigned).to_owned()
+            } else {
+                assigned
+            };
+            if side && id == "@cancel" && *key != "B" {
+                return None;
+            }
             let label = match id.as_str() {
+                "@sidebar" => ("侧栏", "Sidebar"),
+                "@cancel" => ("回到文件", "Files"),
                 "@open" => ("打开", "Open"),
                 "@menu" => ("菜单", "Menu"),
                 "@pin" => ("固定", "Pin"),
