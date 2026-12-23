@@ -1,7 +1,7 @@
 name: Arke Handheld
 on:
   push:
-    branches: [handheld]
+    branches: [build/sidebar-3512a4b]
   workflow_dispatch:
 permissions:
   contents: read
