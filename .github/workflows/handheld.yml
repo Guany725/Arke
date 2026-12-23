@@ -24,6 +24,9 @@ jobs:
       - shell: pwsh
         run: |
           New-Item -ItemType Directory dist
+          Copy-Item docs/handheld-sidebar.md dist/
+          (Get-FileHash target/release/arke.exe -Algorithm SHA256).Hash | Set-Content dist/arke.exe.sha256
+          $env:GITHUB_SHA | Set-Content dist/BUILD.txt
           Copy-Item target/release/arke.exe,LICENSE,NOTICE,THIRD_PARTY_LICENSES.md,THIRD_PARTY_NOTICES.md dist/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
