@@ -2668,6 +2668,7 @@ impl TextInput {
     }
 }
 
+/// Window callback for the platform touch keyboard on input focus.
 pub struct TouchKeyboard(pub fn(&Window));
 impl gpui::Global for TouchKeyboard {}
 impl Render for TextInput {

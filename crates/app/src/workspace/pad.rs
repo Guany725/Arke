@@ -199,6 +199,7 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                     if pad.open.is_none() && ws.wheel.take().is_some() {
                         cx.notify();
                     }
+                    let s = &store.read(cx).settings;
                     if list && pad.armed {
                         if let Some(start) = pad.open {
                             if pad.held & 8192 != 0
