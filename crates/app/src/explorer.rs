@@ -1878,11 +1878,20 @@ pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
 }
 
 impl Explorer {
-    pub(crate) fn stick_scroll(&self, x: i32, y: i32, cx: &mut gpui::Context<Self>) {
+    pub(crate) fn stick_scroll(
+        &self,
+        x: i32,
+        y: i32,
+        speed: i32,
+        dz: i32,
+        cx: &mut gpui::Context<Self>,
+    ) {
         let h = self.marquee_list().0.borrow().base_handle.clone();
         let pos = h.offset();
         let max = h.max_offset();
-        let delta = |v: i32| gpui::px((v.abs() - 9500).max(0) as f32 * v.signum() as f32 / 850.);
+        let delta = |v: i32| {
+            gpui::px((v.abs() - dz).max(0) as f32 * v.signum() as f32 * speed as f32 / 85000.)
+        };
         let next = gpui::point(
             (pos.x - delta(x)).clamp(-max.x, gpui::px(0.)),
             (pos.y + delta(y)).clamp(-max.y, gpui::px(0.)),

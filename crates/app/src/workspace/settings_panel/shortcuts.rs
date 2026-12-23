@@ -612,9 +612,9 @@ fn pad_header(
 ) -> AnyElement {
     let cn = zh();
     let title = match (cn, on) {
-        (true, true) => "掌机模式 · 已开启  ≥125%",
+        (true, true) => "掌机模式 · 已开启",
         (true, false) => "开启掌机模式",
-        (false, true) => "Handheld · On  ≥125%",
+        (false, true) => "Handheld · On",
         _ => "Enable handheld",
     };
     let extra = [

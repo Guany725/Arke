@@ -161,6 +161,14 @@ pub const SCALES: [u32; 6] = [80, 90, 100, 110, 125, 150];
 /// Sets the interface scale (percent). Returns whether it changed; every window repaints.
 pub fn set_scale(pct: u32) -> bool {
     let pct = pct.clamp(SCALES[0], SCALES[SCALES.len() - 1]);
+    apply_scale(pct)
+}
+
+pub fn set_handheld_scale(pct: u32) -> bool {
+    apply_scale(pct.clamp(110, 200))
+}
+
+fn apply_scale(pct: u32) -> bool {
     if SCALE_PCT.swap(pct, Ordering::Relaxed) == pct {
         return false;
     }

@@ -49,6 +49,8 @@ pub(super) fn mapping(s: &crate::settings::Settings, k: &str) -> String {
 #[derive(Default)]
 pub(super) struct Pad {
     slot: Option<u32>,
+    deadzone: i32,
+    repeat: u64,
     stick: (i32, i32),
     right: (i32, i32),
     trigger: Option<&'static str>,
@@ -80,7 +82,13 @@ impl Pad {
         let (x, y) = (i32::from(g.sThumbLX), i32::from(g.sThumbLY));
         self.stick = (x, y);
         self.right = (g.sThumbRX.into(), g.sThumbRY.into());
-        if x.abs().max(y.abs()) > 12000 {
+        if x.abs().max(y.abs())
+            > if self.deadzone == 0 {
+                12000
+            } else {
+                self.deadzone
+            }
+        {
             bits |= if x.abs() > y.abs() {
                 if x > 0 { 8 } else { 4 }
             } else if y > 0 {
@@ -147,11 +155,17 @@ impl Pad {
         if !fresh && self.next.is_none_or(|t| now < t) {
             return None;
         }
-        self.next = Some(now + Duration::from_millis(if fresh { 320 } else { 95 }));
+        self.next =
+            Some(now + Duration::from_millis(if fresh { 320 } else { self.repeat.max(65) }));
         Some(["up", "down", "left", "right"][(bits & 15).trailing_zeros() as usize])
     }
 }
 pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
+    let store = SettingsStore::global(cx);
+    let s = &store.read(cx).settings;
+    if s.handheld && s.pad_fullscreen && !window.is_fullscreen() {
+        window.toggle_fullscreen();
+    }
     cx.spawn_in(window, async move |this, cx| {
         let mut pad = Pad::default();
         let mut wait = 200;
@@ -179,6 +193,8 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                     if prior.replace(region) != Some(region) {
                         pad = Pad::default();
                     }
+                    pad.deadzone = (s.pad_deadzone.clamp(10, 60) * 327) as i32;
+                    pad.repeat = s.pad_repeat.clamp(50, 250).into();
                     let mut key = pad.poll();
                     if pad.open.is_none() && ws.wheel.take().is_some() {
                         cx.notify();
@@ -195,7 +211,9 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                                 return;
                             }
                             if pad.held & 4096 != 0 {
-                                if start.elapsed() >= Duration::from_millis(500) {
+                                if start.elapsed()
+                                    >= Duration::from_millis(s.pad_delay.clamp(300, 1000).into())
+                                {
                                     let choice = Some(sector(pad.stick));
                                     if ws.wheel != choice {
                                         ws.wheel = choice;
@@ -213,11 +231,15 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                             } else {
                                 key = Some("A");
                             }
-                        } else if key == Some("A") && mapping(s, "A") == "@open" {
+                        } else if s.pad_wheel && key == Some("A") && mapping(s, "A") == "@open" {
                             pad.open = Some(Instant::now());
                             return;
-                        } else if pad.right.0.abs().max(pad.right.1.abs()) > 9500 {
-                            view.update(cx, |v, cx| v.stick_scroll(pad.right.0, pad.right.1, cx));
+                        } else if pad.right.0.abs().max(pad.right.1.abs()) > pad.deadzone {
+                            let speed = s.pad_speed.clamp(25, 200) as i32;
+                            let dz = pad.deadzone;
+                            view.update(cx, |v, cx| {
+                                v.stick_scroll(pad.right.0, pad.right.1, speed, dz, cx)
+                            });
                         }
                     }
                     wait = if pad.slot.is_some() { 20 } else { 450 };
@@ -345,6 +367,7 @@ pub(super) fn hints(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::
     let s = &store.read(cx).settings;
     let side = ws.sidebar.read(cx).focus.is_focused(w);
     if !s.handheld
+        || !s.pad_hints
         || (!side && (ws.page_shown() || !ws.active_view().read(cx).focus_handle(cx).is_focused(w)))
     {
         return None;

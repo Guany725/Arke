@@ -210,20 +210,113 @@ pub(super) fn ui_scale(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
             p.ui,
         ),
     );
-    let name = if rust_i18n::locale().starts_with("zh") {
-        "掌机模式 · 至少 125% 缩放，宽松行距"
-    } else {
-        "Handheld · 125% minimum, comfortable rows"
-    };
+    let cn = rust_i18n::locale().starts_with("zh");
+    let name = if cn { "掌机模式" } else { "Handheld mode" };
     div()
         .flex()
         .flex_col()
         .gap(theme::s_8())
-        .child(scale)
+        .when(!p.s.handheld, |d| d.child(scale))
         .child(sub_row(
             Cow::Borrowed(name),
             super::rows::switch("handheld", p.s.handheld, |s| s.handheld = !s.handheld),
         ))
+        .when(p.s.handheld, |d| {
+            d.child(sub_row(
+                Cow::Borrowed(if cn { "掌机缩放" } else { "Handheld scale" }),
+                choice(
+                    "pad_scale",
+                    &[110, 125, 150, 175, 200].map(|v| (v, Cow::Owned(format!("{v}%")))),
+                    p.s.pad_scale,
+                    |s, v| s.pad_scale = v,
+                    p.ui,
+                ),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn {
+                    "摇杆死区"
+                } else {
+                    "Stick dead zone"
+                }),
+                choice(
+                    "pad_deadzone",
+                    &[20, 30, 40].map(|v| (v, Cow::Owned(format!("{v}%")))),
+                    p.s.pad_deadzone,
+                    |s, v| s.pad_deadzone = v,
+                    p.ui,
+                ),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn {
+                    "右摇杆滚动速度"
+                } else {
+                    "Scroll speed"
+                }),
+                choice(
+                    "pad_speed",
+                    &[50, 100, 150].map(|v| (v, Cow::Owned(format!("{v}%")))),
+                    p.s.pad_speed,
+                    |s, v| s.pad_speed = v,
+                    p.ui,
+                ),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn { "长按时间" } else { "Hold time" }),
+                choice(
+                    "pad_delay",
+                    &[350, 500, 750].map(|v| (v, Cow::Owned(format!("{v} ms")))),
+                    p.s.pad_delay,
+                    |s, v| s.pad_delay = v,
+                    p.ui,
+                ),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn {
+                    "方向键连发间隔"
+                } else {
+                    "Repeat interval"
+                }),
+                choice(
+                    "pad_repeat",
+                    &[65, 95, 150].map(|v| (v, Cow::Owned(format!("{v} ms")))),
+                    p.s.pad_repeat,
+                    |s, v| s.pad_repeat = v,
+                    p.ui,
+                ),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn {
+                    "长按 A 打开轮盘"
+                } else {
+                    "Hold A for wheel"
+                }),
+                super::rows::switch("pad_wheel", p.s.pad_wheel, |s| s.pad_wheel = !s.pad_wheel),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn { "按键提示" } else { "Button hints" }),
+                super::rows::switch("pad_hints", p.s.pad_hints, |s| s.pad_hints = !s.pad_hints),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn {
+                    "自动触控键盘"
+                } else {
+                    "Touch keyboard"
+                }),
+                super::rows::switch("pad_keyboard", p.s.pad_keyboard, |s| {
+                    s.pad_keyboard = !s.pad_keyboard
+                }),
+            ))
+            .child(sub_row(
+                Cow::Borrowed(if cn {
+                    "启动时全屏"
+                } else {
+                    "Fullscreen at launch"
+                }),
+                super::rows::switch("pad_fullscreen", p.s.pad_fullscreen, |s| {
+                    s.pad_fullscreen = !s.pad_fullscreen
+                }),
+            ))
+        })
         .into_any_element()
 }
 

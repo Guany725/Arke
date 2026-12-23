@@ -104,7 +104,7 @@ settings! {
         net_places_removed remote_places
         insecure_http dav_redirects place_names favorite_names favorite_files hidden_places sidebar_collapsed
         sidebar_peek sidebar_follow
-        layout_tip_seen font background_image background_opacity ui_scale handheld pad_keys sidebar_width
+        layout_tip_seen font background_image background_opacity ui_scale handheld pad_scale pad_deadzone pad_speed pad_delay pad_repeat pad_hints pad_keyboard pad_fullscreen pad_wheel pad_keys sidebar_width
         sidebar_split show_hidden show_extensions show_thumbnails network_thumbnails
         sort_descending default_icon_size remember_folder_views keep_running open_folders_in_arke
         win_e_opens_arke single_window swipe_nav fast_recycle fast_copy confirm_recycle

@@ -29,11 +29,13 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
             _ => None,
         });
     let look = SettingsStore::global(cx).read(cx).settings.clone();
-    cx.set_global(arke_ui::text_input::TouchKeyboard(if look.handheld {
-        super::pad::show_keyboard
-    } else {
-        |_| {}
-    }));
+    cx.set_global(arke_ui::text_input::TouchKeyboard(
+        if look.handheld && look.pad_keyboard {
+            super::pad::show_keyboard
+        } else {
+            |_| {}
+        },
+    ));
     let accent = chosen_accent(look.accent);
     // Before the accent and tint: they are worked out against the dark palette.
     theme::set_dark_gray(look.dark_shade == crate::settings::DarkShade::Gray);
@@ -52,11 +54,11 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_white_paper(look.tint == crate::settings::Tint::White);
     crate::prefs::apply(&look, cx);
     theme::set_font(&look.font);
-    theme::set_scale(if look.handheld {
-        look.ui_scale.max(125)
+    if look.handheld {
+        theme::set_handheld_scale(look.pad_scale);
     } else {
-        look.ui_scale
-    });
+        theme::set_scale(look.ui_scale);
+    }
     theme::set_sidebar_base(look.sidebar_width);
     theme::set_density(if look.handheld {
         crate::settings::Density::Comfortable
