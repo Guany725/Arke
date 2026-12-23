@@ -1085,6 +1085,8 @@ pub(crate) struct Explorer {
     /// A drop whose menu is still open (Alt, or a right drag).
     pub(crate) pending_drop: Option<PendingDrop>,
     /// Right button down on an item, not yet a drag (see `explorer/dnd.rs`).
+    pad_press: Option<(std::time::Instant, usize, gpui::Point<gpui::Pixels>)>,
+    pad_consumed: bool,
     pub(crate) right_press: Option<dnd::RightPress>,
     /// The list's sections: which are collapsed, and their layouts (`groups.rs` keeps them).
     sections: groups::Sections,
@@ -1537,6 +1539,8 @@ impl Explorer {
             facts: facts::Facts::default(),
             column_view: columns::ColumnView::new(),
             pending_drop: None,
+            pad_press: None,
+            pad_consumed: false,
             right_press: None,
             sections: groups::Sections::new(),
             resort: Resort::default(),
@@ -1871,4 +1875,21 @@ impl Drop for Explorer {
 /// and separators, remote URLs exactly (a server may tell `Docs` from `docs`).
 pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
     arke_core::path::same(a, b)
+}
+
+impl Explorer {
+    pub(crate) fn stick_scroll(&self, x: i32, y: i32, cx: &mut gpui::Context<Self>) {
+        let h = self.marquee_list().0.borrow().base_handle.clone();
+        let pos = h.offset();
+        let max = h.max_offset();
+        let delta = |v: i32| gpui::px((v.abs() - 9500).max(0) as f32 * v.signum() as f32 / 850.);
+        let next = gpui::point(
+            (pos.x - delta(x)).clamp(-max.x, gpui::px(0.)),
+            (pos.y + delta(y)).clamp(-max.y, gpui::px(0.)),
+        );
+        if next != pos {
+            h.set_offset(next);
+            cx.notify();
+        }
+    }
 }

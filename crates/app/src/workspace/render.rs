@@ -363,7 +363,7 @@ impl Render for Workspace {
             // Over everything else: the edges that resize the window where the system doesn't.
             .children(crate::chrome::resize_frame(window))
             // Last, so it is what a screen reader finds at the window's bottom edge.
-            .children(self.render_status_line(cx))
+            .children(self.render_status_line(cx)).children(super::pad::wheel(self,window,cx))
     }
 }
 

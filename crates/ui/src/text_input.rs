@@ -154,6 +154,7 @@ pub enum InputEvent {
 /// A text box: typing, selection, undo, IME composition, an edit menu on right-click and an
 /// optional masked (password) mode. One line, or the text wrapped ([`Self::set_wrap`]).
 pub struct TextInput {
+    keyboard_focus: bool,
     focus_handle: FocusHandle,
     content: SharedString,
     placeholder: SharedString,
@@ -299,6 +300,7 @@ impl TextInput {
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
+            keyboard_focus: false,
             content: SharedString::default(),
             placeholder: placeholder.into(),
             selected_range: 0..0,
@@ -2666,9 +2668,19 @@ impl TextInput {
     }
 }
 
+pub struct TouchKeyboard(pub fn(&Window));
+impl gpui::Global for TouchKeyboard {}
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Focus moved elsewhere (Tab, another window): the menu goes with it.
+        let focused = self.focus_handle.is_focused(window);
+        if focused
+            && !self.keyboard_focus
+            && let Some(show) = cx.try_global::<TouchKeyboard>()
+        {
+            (show.0)(window);
+        }
+        self.keyboard_focus = focused;
         if self.menu.is_some() && !self.focus_handle.is_focused(window) {
             self.menu = None;
         }

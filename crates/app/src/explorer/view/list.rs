@@ -384,7 +384,7 @@ impl Explorer {
             .rounded(theme::r_8())
             .border_1()
             .border_color(if is_cursor && focused {
-                theme::signal_line()
+                theme::signal()
             } else {
                 theme::clear()
             })
@@ -430,6 +430,7 @@ impl Explorer {
             // Click without drag: in a multi-selection, select only this item (with Ctrl, take it
             // out).
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+ if std::mem::take(&mut this.pad_consumed){return}
                 // The release that ended a marquee drawn from this row (#917).
                 if std::mem::take(&mut this.press.after_marquee) {
                     return;
@@ -447,7 +448,25 @@ impl Explorer {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.on_row_mouse_down(ix, event, window, cx);
+                    this.pad_consumed=false;
+ this.pad_press=None;
+ this.on_row_mouse_down(ix, event, window, cx);
+ if crate::settings::SettingsStore::global(cx).read(cx).settings.handheld && event.click_count==1 {
+ let position=event.position;let stamp=std::time::Instant::now();
+ this.pad_press=Some((stamp,ix,position));
+ let target=this.selected_targets();
+ cx.spawn_in(window,async move |view,cx|{
+ cx.background_executor().timer(std::time::Duration::from_millis(550)).await;
+ let _=view.update_in(cx,|v,w,cx|{
+ if v.pad_press!=Some((stamp,ix,position)){return}
+ v.pad_press=None;
+ if w.is_window_active() && v.list_focus.is_focused(w) && !cx.has_active_drag() && v.current_cursor()==Some(ix) && !target.is_empty() && target==v.selected_targets() && (w.mouse_position()-position).magnitude()<9. {
+ v.pad_consumed=true;
+ v.open_context_menu(position,w,cx);
+ }
+ });
+ }).detach();
+ }
                 }),
             )
             .on_mouse_down(
@@ -462,9 +481,11 @@ impl Explorer {
                     this.on_row_right_down(ix, event, window, cx);
                 }),
             )
-            // The first moves of a right drag, before the window-wide listener exists.
+            .on_mouse_up(MouseButton::Left,cx.listener(|this,_:&gpui::MouseUpEvent,_,_|this.pad_press=None))
+ // The first moves of a right drag, before the window-wide listener exists.
             .on_mouse_move(cx.listener(move |this, event: &gpui::MouseMoveEvent, window, cx| {
-                if this.right_press.is_some() {
+                if this.pad_press.is_some_and(|(_,_,p)|(event.position-p).magnitude()>=9.){this.pad_press=None;}
+ if this.right_press.is_some() {
                     this.right_press_moved(event, window, cx);
                 }
                 // Single-click mode: resting on the item selects it (#46).
@@ -472,7 +493,7 @@ impl Explorer {
             }))
             .on_hover(cx.listener(move |this, hovered: &bool, _, _| {
                 if !*hovered {
-                    this.on_row_pointer_left(ix);
+                    if this.pad_press.is_some_and(|(_,i,_)|i==ix){this.pad_press=None;} this.on_row_pointer_left(ix);
                 }
             }))
             // Released on the item before the window-wide listener exists (a quick tap).

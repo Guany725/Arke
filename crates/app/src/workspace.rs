@@ -408,6 +408,7 @@ const MENU_KEYS: &[&str] = &[
 ];
 
 pub(crate) struct Workspace {
+    wheel: Option<Option<usize>>,
     services: Services,
     tabs: Vec<Tab>,
     pub(crate) active: usize,
@@ -678,6 +679,7 @@ impl Workspace {
         let sidebar = cx.new(|cx| sidebar::Sidebar::new(this_ws, cx));
         let sidebar_events = cx.subscribe_in(&sidebar, window, Self::on_sidebar_event);
         let mut this = Self {
+            wheel: None,
             closed: Vec::new(),
             services,
             tabs: Vec::new(),

@@ -85,7 +85,7 @@ pub(in crate::explorer) fn row_wash(
         .rounded(theme::r_row())
         .border_1()
         .border_color(if is_cursor && focused {
-            theme::signal_line()
+            theme::signal()
         } else {
             theme::clear()
         })

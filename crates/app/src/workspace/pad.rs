@@ -4,7 +4,7 @@ use gpui::{Context, Focusable, Keystroke, Window};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::XboxController::{XINPUT_STATE, XInputGetState};
 
-pub(super) const KEYS: [(&str, &str); 12] = [
+pub(super) const KEYS: [(&str, &str); 32] = [
     ("A", "@open"),
     ("B", "go_up"),
     ("X", "@menu"),
@@ -17,6 +17,26 @@ pub(super) const KEYS: [(&str, &str); 12] = [
     ("Menu", "open_settings"),
     ("LS", "@sidebar"),
     ("RS", ""),
+    ("LT+A", ""),
+    ("LT+B", ""),
+    ("LT+X", ""),
+    ("LT+Y", ""),
+    ("LT+LB", "focus_prev_region"),
+    ("LT+RB", "focus_next_region"),
+    ("RT+A", ""),
+    ("RT+B", ""),
+    ("RT+X", ""),
+    ("RT+Y", ""),
+    ("RT+LB", ""),
+    ("RT+RB", ""),
+    ("◉↑", "copy"),
+    ("◉↗", "paste"),
+    ("◉→", "quick_look"),
+    ("◉↘", "add_to_shelf"),
+    ("◉↓", "@menu"),
+    ("◉↙", "@pin"),
+    ("◉←", "rename"),
+    ("◉↖", "cut"),
 ];
 pub(super) fn mapping(s: &crate::settings::Settings, k: &str) -> String {
     s.pad_keys.get(k).cloned().unwrap_or_else(|| {
@@ -29,6 +49,10 @@ pub(super) fn mapping(s: &crate::settings::Settings, k: &str) -> String {
 #[derive(Default)]
 pub(super) struct Pad {
     slot: Option<u32>,
+    stick: (i32, i32),
+    right: (i32, i32),
+    trigger: Option<&'static str>,
+    open: Option<Instant>,
     held: u32,
     armed: bool,
     next: Option<Instant>,
@@ -54,6 +78,8 @@ impl Pad {
             }
         }
         let (x, y) = (i32::from(g.sThumbLX), i32::from(g.sThumbLY));
+        self.stick = (x, y);
+        self.right = (g.sThumbRX.into(), g.sThumbRY.into());
         if x.abs().max(y.abs()) > 12000 {
             bits |= if x.abs() > y.abs() {
                 if x > 0 { 8 } else { 4 }
@@ -63,7 +89,36 @@ impl Pad {
                 2
             };
         }
-        self.decode(bits, Instant::now())
+        let edge = self.decode(bits, Instant::now());
+        self.chord(edge)
+    }
+    fn chord(&mut self, edge: Option<&'static str>) -> Option<&'static str> {
+        if let Some(k @ ("LT" | "RT")) = edge {
+            self.trigger = Some(k);
+            return None;
+        }
+        if let Some(t) = self.trigger {
+            let lt = t == "LT";
+            if let Some(k) = edge {
+                self.trigger = None;
+                if let Some(i) = KEYS[..6].iter().position(|p| p.0 == k) {
+                    return Some(KEYS[if lt { 12 + i } else { 18 + i }].0);
+                }
+            } else if self.held & (if lt { 65536 } else { 131072 }) == 0 {
+                self.trigger = None;
+                return Some(t);
+            }
+        }
+        edge
+    }
+    pub(super) fn capture(&mut self) -> Option<&'static str> {
+        let k = self.poll()?;
+        if k == "RS"
+            && let Some(i) = sector(self.stick)
+        {
+            return Some(KEYS[24 + i].0);
+        }
+        Some(k)
     }
     fn decode(&mut self, bits: u32, now: Instant) -> Option<&'static str> {
         let old = std::mem::replace(&mut self.held, bits);
@@ -110,6 +165,9 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                     let store = SettingsStore::global(cx);
                     let s = &store.read(cx).settings;
                     if !w.is_window_active() || !s.handheld || ws.settings_open() {
+                        if ws.wheel.take().is_some() {
+                            cx.notify();
+                        }
                         pad = Pad::default();
                         wait = 300;
                         return;
@@ -117,15 +175,67 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                     let view = ws.active_view().clone();
                     let list = view.read(cx).focus_handle(cx).is_focused(w);
                     let side = ws.sidebar.read(cx).focus.is_focused(w);
-                    let region = (list, side);
+                    let region = (list, side, view.entity_id());
                     if prior.replace(region) != Some(region) {
                         pad = Pad::default();
                     }
-                    let key = pad.poll();
+                    let mut key = pad.poll();
+                    if pad.open.is_none() && ws.wheel.take().is_some() {
+                        cx.notify();
+                    }
+                    if list && pad.armed {
+                        if let Some(start) = pad.open {
+                            if pad.held & 8192 != 0
+                                || key
+                                    .is_some_and(|k| !["up", "down", "left", "right"].contains(&k))
+                            {
+                                pad = Pad::default();
+                                ws.wheel = None;
+                                cx.notify();
+                                return;
+                            }
+                            if pad.held & 4096 != 0 {
+                                if start.elapsed() >= Duration::from_millis(500) {
+                                    let choice = Some(sector(pad.stick));
+                                    if ws.wheel != choice {
+                                        ws.wheel = choice;
+                                        cx.notify();
+                                    }
+                                }
+                                return;
+                            }
+                            pad.open = None;
+                            if let Some(selection) = ws.wheel.take() {
+                                cx.notify();
+                                pad = Pad::default();
+                                let Some(i) = selection else { return };
+                                key = Some(KEYS[24 + i].0);
+                            } else {
+                                key = Some("A");
+                            }
+                        } else if key == Some("A") && mapping(s, "A") == "@open" {
+                            pad.open = Some(Instant::now());
+                            return;
+                        } else if pad.right.0.abs().max(pad.right.1.abs()) > 9500 {
+                            view.update(cx, |v, cx| v.stick_scroll(pad.right.0, pad.right.1, cx));
+                        }
+                    }
                     wait = if pad.slot.is_some() { 20 } else { 450 };
                     let Some(k) = key else { return };
+                    let s = &store.read(cx).settings;
                     let id = if ["up", "down", "left", "right"].contains(&k) {
-                        k.to_owned()
+                        if list && pad.held & 131072 != 0 {
+                            format!("shift-{k}")
+                        } else {
+                            k.to_owned()
+                        }
+                    } else if matches!(k, "LT+LB" | "LT+RB")
+                        && matches!(
+                            mapping(s, k).as_str(),
+                            "focus_next_region" | "focus_prev_region"
+                        )
+                    {
+                        mapping(s, k)
                     } else if side {
                         sidebar_key(k, &mapping(s, k)).to_owned()
                     } else if ws.home_focus(cx).is_some_and(|f| f.is_focused(w))
@@ -142,6 +252,10 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                         }
                         .to_owned()
                     };
+                    if k.starts_with('◉') && matches!(id.as_str(), "delete_permanently" | "delete")
+                    {
+                        return;
+                    }
                     if id == "@sidebar" {
                         ws.pad_sidebar(w, cx);
                         return;
@@ -163,6 +277,10 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                             "@pgup" => "pageup",
                             "@pgdn" => "pagedown",
                             "@back" => "alt-left",
+                            "shift-up" => "shift-up",
+                            "shift-down" => "shift-down",
+                            "shift-left" => "shift-left",
+                            "shift-right" => "shift-right",
                             "up" => "up",
                             "down" => "down",
                             "left" => "left",
@@ -232,7 +350,7 @@ pub(super) fn hints(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::
         return None;
     }
     let cn = rust_i18n::locale().starts_with("zh");
-    let chips = KEYS
+    let chips = KEYS[..12]
         .iter()
         .filter_map(|(key, _)| {
             let assigned = mapping(s, key);
@@ -306,4 +424,130 @@ pub(super) fn hints(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::
             .children(chips)
             .into_any_element(),
     )
+}
+
+pub(super) fn show_keyboard(w: &Window) {
+    use windows::{
+        UI::ViewManagement::InputPane,
+        Win32::{Foundation::HWND, System::WinRT::IInputPaneInterop},
+    };
+    let Some(owner) = crate::explorer::Explorer::owner_from(w) else {
+        return;
+    };
+    if let Ok(factory) = windows::core::factory::<InputPane, IInputPaneInterop>() {
+        // The owner is the live window on the UI thread.
+        if let Ok(pane) = unsafe { factory.GetForWindow::<InputPane>(HWND(owner.raw() as *mut _)) }
+        {
+            let _ = pane.TryShow();
+        }
+    }
+}
+
+fn sector((x, y): (i32, i32)) -> Option<usize> {
+    if x.abs().max(y.abs()) < 14000 {
+        return None;
+    }
+    Some(
+        (((x as f32).atan2(y as f32) / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8)
+            as usize,
+    )
+}
+pub(super) fn wheel(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::AnyElement> {
+    use crate::theme;
+    use gpui::{div, prelude::*, px};
+    let choice = ws.wheel?;
+    let store = SettingsStore::try_global(cx)?;
+    let s = &store.read(cx).settings;
+    let cn = rust_i18n::locale().starts_with("zh");
+    let radius = (f32::from(w.viewport_size().height) * 0.32).min(166.);
+    let width = radius * 0.74;
+    let mut ring = div()
+        .relative()
+        .size(px(2. * radius + width))
+        .rounded_full()
+        .bg(theme::surface())
+        .border_1()
+        .border_color(theme::line())
+        .shadow_lg()
+        .flex()
+        .justify_center()
+        .items_center();
+    for i in 0..8 {
+        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+        let id = mapping(s, KEYS[24 + i].0);
+        let pair = match id.as_str() {
+            "@pin" => ("固定", "Pin"),
+            "@menu" => ("右键菜单", "Menu"),
+            "@open" => ("打开", "Open"),
+            "@back" => ("返回", "Back"),
+            "@sidebar" => ("侧栏", "Sidebar"),
+            "@remove" => ("移出暂存架", "Remove"),
+            "@pgup" => ("上翻", "PgUp"),
+            "@pgdn" => ("下翻", "PgDn"),
+            _ => ("—", "—"),
+        };
+        let label = commands::find(&id)
+            .map(|c| c.label())
+            .unwrap_or_else(|| if cn { pair.0 } else { pair.1 }.to_owned());
+        ring = ring.child(
+            div()
+                .absolute()
+                .left(px(radius * (1. + sin)))
+                .top(px(radius * (1. - cos) + width * 0.24))
+                .w(px(width))
+                .h(px(width * 0.52))
+                .rounded_lg()
+                .flex()
+                .justify_center()
+                .items_center()
+                .bg(theme::wash())
+                .when(choice == Some(i), |d| {
+                    d.bg(theme::signal()).text_color(theme::on_signal())
+                })
+                .child(div().truncate().text_size(theme::fs_12()).child(label)),
+        );
+    }
+    Some(
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::rgba(0x00000066))
+            .occlude()
+            .child(
+                ring.child(div().text_color(theme::text_muted()).child(if cn {
+                    "B 取消"
+                } else {
+                    "B Cancel"
+                })),
+            )
+            .into_any_element(),
+    )
+}
+#[test]
+fn handheld_wheel_and_chords() {
+    assert_eq!(sector((0, 0)), None);
+    for (i, v) in [
+        (0, 20000),
+        (20000, 20000),
+        (20000, 0),
+        (20000, -20000),
+        (0, -20000),
+        (-20000, -20000),
+        (-20000, 0),
+        (-20000, 20000),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(sector(v), Some(i));
+    }
+    let mut pad = Pad::default();
+    assert_eq!(pad.chord(Some("LT")), None);
+    assert_eq!(pad.chord(Some("A")), Some("LT+A"));
+    assert_eq!(pad.chord(None), None);
+    assert_eq!(pad.chord(Some("RT")), None);
+    assert_eq!(pad.chord(None), Some("RT"));
 }

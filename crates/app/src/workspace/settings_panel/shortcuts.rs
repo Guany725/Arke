@@ -683,9 +683,9 @@ fn pad_header(
                         "Release, then press a button · Tap again to cancel"
                     }
                 } else if cn {
-                    "点右侧按键录入，按键会从旧动作移到新动作。× 清除。"
+                    "点按录入 · LT/RT + 面键或肩键组合 · 左摇杆指向后按 RS 设轮盘。长按默认 A 呼出，B 取消。轮盘不支持删除。"
                 } else {
-                    "Tap a button to reassign it. × clears the binding."
+                    "Record LT/RT + face or bumper, or aim left stick + click RS for a wheel slot. Hold default A to open."
                 }),
         )
         .child(div().flex().flex_wrap().gap(theme::s_8()).children(
@@ -765,9 +765,11 @@ fn pad_key(
                                         cx.notify();
                                         return true;
                                     }
-                                    if let Some(key) =
-                                        pad.poll().filter(|key| KEYS.iter().any(|x| x.0 == *key))
-                                    {
+                                    if let Some(key) = pad.capture().filter(|key| {
+                                        KEYS.iter().any(|x| x.0 == *key)
+                                            && !(key.starts_with('◉')
+                                                && matches!(id, "delete" | "delete_permanently"))
+                                    }) {
                                         SettingsStore::global(cx).update(cx, |store, cx| {
                                             store.update(
                                                 |s| {
