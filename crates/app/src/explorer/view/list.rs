@@ -454,13 +454,14 @@ impl Explorer {
  if crate::settings::SettingsStore::global(cx).read(cx).settings.handheld && event.click_count==1 {
  let position=event.position;let stamp=std::time::Instant::now();
  this.pad_press=Some((stamp,ix,position));
- let target=this.selected_targets();
+ let target=this.path_at(ix);
+ let delay=crate::settings::SettingsStore::global(cx).read(cx).settings.pad_delay.clamp(300,1000);
  cx.spawn_in(window,async move |view,cx|{
- cx.background_executor().timer(std::time::Duration::from_millis(550)).await;
+ cx.background_executor().timer(std::time::Duration::from_millis(delay.into())).await;
  let _=view.update_in(cx,|v,w,cx|{
  if v.pad_press!=Some((stamp,ix,position)){return}
  v.pad_press=None;
- if w.is_window_active() && v.list_focus.is_focused(w) && !cx.has_active_drag() && v.current_cursor()==Some(ix) && !target.is_empty() && target==v.selected_targets() && (w.mouse_position()-position).magnitude()<9. {
+ if w.is_window_active() && v.list_focus.is_focused(w) && !cx.has_active_drag() && v.current_cursor()==Some(ix) && target.is_some() && target==v.path_at(ix) && (w.mouse_position()-position).magnitude()<9. {
  v.pad_consumed=true;
  v.open_context_menu(position,w,cx);
  }

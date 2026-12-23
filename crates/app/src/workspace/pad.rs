@@ -226,8 +226,9 @@ pub(super) fn start(window: &mut Window, cx: &mut Context<Workspace>) {
                             pad.open = None;
                             if let Some(selection) = ws.wheel.take() {
                                 cx.notify();
+                                let confirmed = selection.filter(|&i| sector(pad.stick) == Some(i));
                                 pad = Pad::default();
-                                let Some(i) = selection else { return };
+                                let Some(i) = confirmed else { return };
                                 key = Some(KEYS[24 + i].0);
                             } else {
                                 key = Some("A");
@@ -422,6 +423,17 @@ pub(super) fn hints(ws: &Workspace, w: &Window, cx: &gpui::App) -> Option<gpui::
                             .rounded_full()
                             .bg(theme::signal_wash())
                             .text_color(theme::signal())
+                            .when(matches!(*key, "A" | "B" | "X" | "Y"), |d| {
+                                d.bg(gpui::rgb(match *key {
+                                    "A" => 0x187743,
+                                    "B" => 0xb73343,
+                                    "X" => 0x2262b9,
+                                    _ => 0xffc542,
+                                }))
+                                .text_color(gpui::rgb(
+                                    if *key == "Y" { 0x352400 } else { 0xffffff },
+                                ))
+                            })
                             .px(theme::s_8())
                             .child(*key),
                     )
